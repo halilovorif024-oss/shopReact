@@ -1,5 +1,7 @@
-export default function buyed() {
-    export const bought = products
+import Products from '../App.jsx'
+
+export default function Buyed() {
+    const newBought = Products
       .filter(p => (Price[p.id] || 0) > 0)
       .map(p => ({
         id: p.id,
@@ -8,5 +10,5 @@ export default function buyed() {
         total: p.price * Price[p.id],
       }))
 
-    setBoughted(bought)
+    setBoughted(newBought)
   }
