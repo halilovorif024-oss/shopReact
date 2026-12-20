@@ -1,0 +1,4 @@
+@import "tailwindcss";
+@plugin "daisyui";
+
+/* App-level overrides kept minimal; the visual system lives in index.css and Tailwind utilities. */
