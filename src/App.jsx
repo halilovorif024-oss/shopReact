@@ -35,10 +35,12 @@ function Rating({ value }) {
   )
 }
 
-function ProductCard({ item }) {
+function ProductCard({ item, onBuy, onChangeQuantity, quantity = 0 }) {
   const oldPrice = item.discountPercentage
     ? item.price / (1 - item.discountPercentage / 100)
     : null
+
+  const inCart = quantity > 0
 
   return (
     <article className="group flex h-full flex-col border border-[#E3E1DB] bg-white transition-colors duration-200 hover:border-[#B9CFC3]">
@@ -46,6 +48,14 @@ function ProductCard({ item }) {
         {item.discountPercentage > 0 && (
           <span className="absolute left-4 top-4 inline-flex items-center bg-[#2E6B4F] px-2.5 py-1 text-[11px] font-semibold tracking-[0.04em] text-white">
             −{Math.round(item.discountPercentage)}%
+          </span>
+        )}
+        {inCart && (
+          <span className="absolute right-4 top-4 inline-flex items-center gap-1.5 bg-white/95 px-2.5 py-1 text-[11px] font-medium tracking-[0.02em] text-[#2E6B4F] ring-1 ring-[#D6E6DD]">
+            <svg className="h-3 w-3" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path d="M4 10.5l4 4 8-8.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            В корзине
           </span>
         )}
         <div className="aspect-[4/4] overflow-hidden">
@@ -84,16 +94,44 @@ function ProductCard({ item }) {
               {formatPrice(item.price)}
             </span>
           </div>
-          <button
-            type="button"
-            className="inline-flex items-center gap-2 bg-[#2E6B4F] px-4 py-2.5 text-[14px] font-medium text-white transition-colors duration-150 hover:bg-[#24543E] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2E6B4F] active:bg-[#1D4433]"
-            aria-label={`Купить ${item.title}`}
-          >
-            <span>В корзину</span>
-            <svg className="h-4 w-4" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-              <path d="M4 10h11m0 0-4-4m4 4-4 4" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-          </button>
+          {inCart ? (
+            <div
+              className="inline-flex items-center border border-[#C9DDD1] bg-[#EAF2ED]"
+              aria-label={`Количество ${item.title}: ${quantity}`}
+            >
+              <button
+                type="button"
+                onClick={() => onChangeQuantity(item.id, -1)}
+                className="inline-flex h-10 w-9 items-center justify-center text-[18px] text-[#24543E] transition-colors hover:bg-[#DDEBE4] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2E6B4F]"
+                aria-label={`Убрать один ${item.title} из корзины`}
+              >
+                −
+              </button>
+              <span className="min-w-7 text-center text-[14px] font-semibold tabular-nums text-[#1E1E1C]">
+                {quantity}
+              </span>
+              <button
+                type="button"
+                onClick={() => onBuy(item)}
+                className="inline-flex h-10 w-9 items-center justify-center text-[18px] text-[#24543E] transition-colors hover:bg-[#DDEBE4] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2E6B4F]"
+                aria-label={`Добавить ещё один ${item.title} в корзину`}
+              >
+                +
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => onBuy(item)}
+              className="inline-flex items-center gap-2 bg-[#2E6B4F] px-4 py-2.5 text-[14px] font-medium text-white transition-colors duration-150 hover:bg-[#24543E] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2E6B4F] active:bg-[#1D4433]"
+              aria-label={`Купить ${item.title}`}
+            >
+              <span>Купить</span>
+              <svg className="h-4 w-4" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <path d="M4 10h11m0 0-4-4m4 4-4 4" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </button>
+          )}
         </div>
       </div>
     </article>
@@ -127,6 +165,74 @@ function App() {
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState('all')
   const [sort, setSort] = useState('featured')
+  const [cart, setCart] = useState({})
+  const [notice, setNotice] = useState(null)
+  const [cartOpen, setCartOpen] = useState(false)
+
+  const cartCount = useMemo(
+    () => Object.values(cart).reduce((sum, qty) => sum + qty, 0),
+    [cart],
+  )
+  const cartTotal = useMemo(
+    () =>
+      Object.entries(cart).reduce((sum, [id, qty]) => {
+        const product = products.find((p) => p.id === Number(id))
+        return sum + (product ? product.price * qty : 0)
+      }, 0),
+    [cart, products],
+  )
+
+  const cartItems = useMemo(
+    () =>
+      Object.entries(cart)
+        .map(([id, qty]) => ({
+          product: products.find((p) => p.id === Number(id)),
+          quantity: qty,
+        }))
+        .filter((entry) => entry.product),
+    [cart, products],
+  )
+
+  const handleBuy = (product) => {
+    setCart((prev) => ({ ...prev, [product.id]: (prev[product.id] || 0) + 1 }))
+    setNotice(`${product.title} добавлен в корзину`)
+  }
+
+  const changeQuantity = (id, delta) => {
+    setCart((prev) => {
+      const next = { ...prev }
+      const value = (next[id] || 0) + delta
+      if (value <= 0) {
+        delete next[id]
+      } else {
+        next[id] = value
+      }
+      return next
+    })
+  }
+
+  const removeFromCart = (id) => {
+    setCart((prev) => {
+      const next = { ...prev }
+      delete next[id]
+      return next
+    })
+  }
+
+  useEffect(() => {
+    if (!cartOpen) return
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') setCartOpen(false)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [cartOpen])
+
+  useEffect(() => {
+    if (!notice) return
+    const t = setTimeout(() => setNotice(null), 2200)
+    return () => clearTimeout(t)
+  }, [notice])
 
   const loadProducts = async () => {
     setLoading(true)
@@ -208,10 +314,32 @@ function App() {
               Лавка
             </span>
           </div>
-          <p className="text-[13px] tracking-[0.01em] text-[#6A6862] sm:text-[14px]">
-            <span className="hidden sm:inline">Товары на каждый день</span>
-            <span className="sm:hidden">Каталог</span>
-          </p>
+          <div className="flex items-center gap-4 sm:gap-6">
+            <p className="hidden text-[13px] tracking-[0.01em] text-[#6A6862] sm:block sm:text-[14px]">
+              Товары на каждый день
+            </p>
+            <button
+              type="button"
+              onClick={() => setCartOpen(true)}
+              className="inline-flex items-center gap-2.5 border border-[#DCDAD4] bg-white px-3 py-2 text-[14px] text-[#1E1E1C] transition-colors hover:border-[#2E6B4F] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2E6B4F]"
+              aria-label={`Открыть корзину: ${cartCount} ${cartCount === 1 ? 'товар' : 'товаров'}`}
+              aria-haspopup="dialog"
+            >
+              <svg className="h-[18px] w-[18px] text-[#2E6B4F]" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M6 8V6a6 6 0 1 1 12 0v2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                <path d="M3.5 8h17l-1 12.5a1 1 0 0 1-1 .9H5.5a1 1 0 0 1-1-.9L3.5 8Z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+              </svg>
+              <span className="hidden text-[#6A6862] sm:inline">Корзина</span>
+              <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-[#EAF2ED] px-1.5 py-0.5 text-[12px] font-semibold tabular-nums text-[#2E6B4F]">
+                {cartCount}
+              </span>
+              {cartCount > 0 && (
+                <span className="hidden border-l border-[#E3E1DB] pl-2.5 text-[13px] font-medium tabular-nums text-[#1E1E1C] md:inline">
+                  {formatPrice(cartTotal)}
+                </span>
+              )}
+            </button>
+          </div>
         </div>
       </header>
 
@@ -363,7 +491,13 @@ function App() {
         ) : (
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
             {visibleProducts.map((item) => (
-              <ProductCard key={item.id} item={item} />
+              <ProductCard
+                key={item.id}
+                item={item}
+                onBuy={handleBuy}
+                onChangeQuantity={changeQuantity}
+                quantity={cart[item.id] || 0}
+              />
             ))}
           </div>
         )}
@@ -385,6 +519,174 @@ function App() {
           </p>
         </div>
       </footer>
+
+      <div className="pointer-events-none fixed inset-x-0 bottom-5 z-50 flex justify-center px-5 sm:bottom-6">
+        <div
+          className={`pointer-events-auto inline-flex max-w-md items-center gap-3 border border-[#CFE0D6] bg-white px-4 py-3 text-[14px] text-[#1E1E1C] shadow-[0_8px_24px_rgba(30,30,28,0.08)] transition-all duration-200 ${
+            notice ? 'translate-y-0 opacity-100' : 'translate-y-2 opacity-0'
+          }`}
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+        >
+          <span className="inline-flex h-6 w-6 flex-none items-center justify-center rounded-full bg-[#EAF2ED] text-[#2E6B4F]">
+            <svg className="h-3.5 w-3.5" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path d="M4 10.5l4 4 8-8.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </span>
+          <span className="leading-snug">{notice || 'Товар добавлен в корзину'}</span>
+        </div>
+      </div>
+
+      {cartOpen && (
+        <div className="fixed inset-0 z-50 flex" role="dialog" aria-modal="true" aria-label="Корзина">
+          <div
+            className="absolute inset-0 bg-[#1E1E1C]/45"
+            onClick={() => setCartOpen(false)}
+            aria-hidden="true"
+          />
+          <div className="relative ml-auto flex h-full w-full max-w-[420px] flex-col bg-[#F8F7F4] shadow-[-8px_0_32px_rgba(30,30,28,0.12)]">
+            <div className="flex items-center justify-between border-b border-[#E3E1DB] px-5 py-5 sm:px-6">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#2E6B4F]">Ваши покупки</p>
+                <h2 className="font-display text-[28px] leading-none tracking-[-0.02em] text-[#1E1E1C]">
+                  Корзина
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCartOpen(false)}
+                className="inline-flex h-10 w-10 items-center justify-center border border-[#DCDAD4] text-[#6A6862] transition-colors hover:border-[#2E6B4F] hover:text-[#1E1E1C] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2E6B4F]"
+                aria-label="Закрыть корзину"
+              >
+                <svg className="h-4 w-4" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                  <path d="M5 5l10 10M15 5 5 15" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                </svg>
+              </button>
+            </div>
+
+            {cartItems.length === 0 ? (
+              <div className="flex flex-1 flex-col items-center justify-center px-8 text-center">
+                <div className="inline-flex h-16 w-16 items-center justify-center rounded-full bg-[#E9EDE9] text-[#2E6B4F]">
+                  <svg className="h-7 w-7" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path d="M6 8V6a6 6 0 1 1 12 0v2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                    <path d="M3.5 8h17l-1 12.5a1 1 0 0 1-1 .9H5.5a1 1 0 0 1-1-.9L3.5 8Z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+                  </svg>
+                </div>
+                <p className="mt-5 font-display text-[26px] tracking-[-0.02em] text-[#1E1E1C]">Корзина пуста</p>
+                <p className="mt-2 text-[14px] leading-[1.7] text-[#6A6862]">
+                  Добавьте товары из каталога — они появятся здесь.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setCartOpen(false)}
+                  className="mt-7 inline-flex h-11 items-center justify-center bg-[#2E6B4F] px-6 text-[14px] font-medium text-white transition-colors hover:bg-[#24543E] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2E6B4F]"
+                >
+                  Перейти к товарам
+                </button>
+              </div>
+            ) : (
+              <>
+                <div className="flex-1 space-y-3 overflow-y-auto px-5 py-5 sm:px-6">
+                  {cartItems.map(({ product, quantity }) => (
+                    <div
+                      key={product.id}
+                      className="relative flex gap-4 border border-[#E3E1DB] bg-white p-3"
+                    >
+                      <div className="flex h-20 w-20 flex-none items-center justify-center bg-[#F3F2EE]">
+                        <img
+                          src={product.thumbnail}
+                          alt={product.title}
+                          className="h-full w-full object-contain mix-blend-multiply"
+                        />
+                      </div>
+                      <div className="flex min-w-0 flex-1 flex-col">
+                        <p className="truncate text-[14px] font-medium text-[#1E1E1C]" title={product.title}>
+                          {product.title}
+                        </p>
+                        <p className="mt-0.5 text-[12px] uppercase tracking-[0.08em] text-[#8A8882]">
+                          {product.category.replace(/-/g, ' ')}
+                        </p>
+                        <div className="mt-auto flex items-end justify-between gap-2 pt-2">
+                          <div className="inline-flex items-center border border-[#DCDAD4]">
+                            <button
+                              type="button"
+                              onClick={() => changeQuantity(product.id, -1)}
+                              className="inline-flex h-8 w-8 items-center justify-center text-[16px] text-[#6A6862] transition-colors hover:bg-[#F3F2EE] hover:text-[#1E1E1C] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2E6B4F]"
+                              aria-label={`Уменьшить количество ${product.title}`}
+                            >
+                              −
+                            </button>
+                            <span className="min-w-7 text-center text-[13px] font-medium tabular-nums text-[#1E1E1C]">
+                              {quantity}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => changeQuantity(product.id, 1)}
+                              className="inline-flex h-8 w-8 items-center justify-center text-[16px] text-[#6A6862] transition-colors hover:bg-[#F3F2EE] hover:text-[#1E1E1C] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2E6B4F]"
+                              aria-label={`Увеличить количество ${product.title}`}
+                            >
+                              +
+                            </button>
+                          </div>
+                          <div className="text-right">
+                            <p className="text-[15px] font-semibold tabular-nums text-[#1E1E1C]">
+                              {formatPrice(product.price * quantity)}
+                            </p>
+                            {quantity > 1 && (
+                              <p className="text-[11px] text-[#9A9892]">
+                                {formatPrice(product.price)} / шт.
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => removeFromCart(product.id)}
+                        className="absolute right-2 top-2 inline-flex h-7 w-7 items-center justify-center text-[#9A9892] transition-colors hover:text-[#9A4A3A] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2E6B4F]"
+                        aria-label={`Удалить ${product.title} из корзины`}
+                      >
+                        <svg className="h-3.5 w-3.5" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                          <path d="M5 5l10 10M15 5 5 15" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                        </svg>
+                      </button>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="border-t border-[#E3E1DB] bg-white px-5 py-5 sm:px-6">
+                  <div className="flex items-baseline justify-between">
+                    <span className="text-[14px] text-[#6A6862]">Итого</span>
+                    <span className="font-display text-[28px] tracking-[-0.02em] text-[#1E1E1C]">
+                      {formatPrice(cartTotal)}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-[12px] text-[#9A9892]">
+                    {cartCount} {cartCount === 1 ? 'товар' : cartCount < 5 ? 'товара' : 'товаров'}
+                  </p>
+                  <div className="mt-5 flex gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setCartOpen(false)}
+                      className="inline-flex h-12 flex-1 items-center justify-center border border-[#D8D6D0] text-[14px] font-medium text-[#6A6862] transition-colors hover:border-[#2E6B4F] hover:text-[#2E6B4F] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2E6B4F]"
+                    >
+                      Продолжить покупки
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setNotice('Оформление заказа скоро будет доступно')}
+                      className="inline-flex h-12 flex-1 items-center justify-center bg-[#2E6B4F] text-[14px] font-medium text-white transition-colors hover:bg-[#24543E] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2E6B4F]"
+                    >
+                      Оформить заказ
+                    </button>
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   )
 }
